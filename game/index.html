@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Color Jump - Addictive Simple Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            touch-action: manipulation;
+        }
+        
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 100vh;
+            background: #1a1a2e;
+            overflow: hidden;
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            z-index: 10;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        
+        #score {
+            font-size: 32px;
+            font-weight: bold;
+        }
+        
+        #level {
+            font-size: 18px;
+            margin-top: 5px;
+            opacity: 0.9;
+        }
+        
+        #startScreen, #gameOverScreen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            color: white;
+        }
+        
+        #gameOverScreen {
+            display: none;
+        }
+        
+        h1 {
+            font-size: 36px;
+            margin-bottom: 20px;
+            text-align: center;
+            background: linear-gradient(45deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .btn {
+            background: linear-gradient(45deg, #ff6b6b, #feca57);
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            color: white;
+            border-radius: 50px;
+            cursor: pointer;
+            margin: 10px;
+            transition: transform 0.2s;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        
+        .btn:hover {
+            transform: scale(1.05);
+        }
+        
+        .btn:active {
+            transform: scale(0.95);
+        }
+        
+        #instructions {
+            margin: 20px;
+            text-align: center;
+            opacity: 0.9;
+            line-height: 1.6;
+        }
+        
+        #finalScore {
+            font-size: 48px;
+            font-weight: bold;
+            margin: 20px 0;
+            color: #feca57;
+        }
+        
+        #highScore {
+            font-size: 18px;
+            opacity: 0.8;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui">
+            <div id="score">0</div>
+            <div id="level">Level 1</div>
+        </div>
+        
+        <div id="startScreen">
+            <h1>COLOR JUMP</h1>
+            <div id="instructions">
+                Tap to jump!<br>
+                Land on the same color<br>
+                Don't fall down!<br>
+                Get higher scores!
+            </div>
+            <button class="btn" onclick="startGame()">PLAY</button>
+        </div>
+        
+        <div id="gameOverScreen">
+            <h1>GAME OVER</h1>
+            <div id="finalScore">0</div>
+            <div id="highScore">Best: 0</div>
+            <button class="btn" onclick="startGame()">PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const levelEl = document.getElementById('level');
+        const startScreen = document.getElementById('startScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreEl = document.getElementById('finalScore');
+        const highScoreEl = document.getElementById('highScore');
+        
+        let width, height;
+        let platforms = [];
+        let player;
+        let score = 0;
+        let level = 1;
+        let gameRunning = false;
+        let cameraY = 0;
+        let highScore = localStorage.getItem('colorJumpHighScore') || 0;
+        
+        const colors = ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff', '#5f27cd'];
+        
+        function resize() {
+            width = canvas.width = document.getElementById('gameContainer').clientWidth;
+            height = canvas.height = document.getElementById('gameContainer').clientHeight;
+        }
+        
+        window.addEventListener('resize', resize);
+        resize();
+        
+        class Player {
+            constructor() {
+                this.radius = 15;
+                this.x = width / 2;
+                this.y = height - 150;
+                this.vy = 0;
+                this.gravity = 0.5;
+                this.jumpForce = -12;
+                this.color = colors[0];
+            }
+            
+            jump() {
+                if (this.vy >= 0) {
+                    this.vy = this.jumpForce;
+                }
+            }
+            
+            update() {
+                this.vy += this.gravity;
+                this.y += this.vy;
+                
+                // Change color based on level
+                this.color = colors[level % colors.length];
+            }
+            
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - cameraY, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                
+                // Eyes
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(this.x - 5, this.y - cameraY - 3, 4, 0, Math.PI * 2);
+                ctx.arc(this.x + 5, this.y - cameraY - 3, 4, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(this.x - 5, this.y - cameraY - 3, 2, 0, Math.PI * 2);
+                ctx.arc(this.x + 5, this.y - cameraY - 3, 2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        class Platform {
+            constructor(x, y, w, color) {
+                this.x = x;
+                this.y = y;
+                this.width = w;
+                this.height = 20;
+                this.color = color;
+                this.moveSpeed = (level - 1) * 0.5;
+                this.direction = Math.random() > 0.5 ? 1 : -1;
+            }
+            
+            update() {
+                if (level > 2) {
+                    this.x += this.moveSpeed * this.direction;
+                    if (this.x <= 0 || this.x + this.width >= width) {
+                        this.direction *= -1;
+                    }
+                }
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y - cameraY, this.width, this.height);
+                
+                // Highlight
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.fillRect(this.x, this.y - cameraY, this.width, 5);
+            }
+        }
+        
+        function generatePlatforms() {
+            platforms = [];
+            
+            // Starting platform
+            platforms.push(new Platform(width / 2 - 60, height - 50, 120, colors[0]));
+            
+            let y = height - 150;
+            while (y > -200) {
+                const w = Math.max(60, 100 - level * 3);
+                const x = Math.random() * (width - w);
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                platforms.push(new Platform(x, y, w, color));
+                y -= 90 + Math.random() * 30;
+            }
+        }
+        
+        function checkCollision() {
+            if (player.vy < 0) return;
+            
+            for (let platform of platforms) {
+                if (player.x > platform.x && 
+                    player.x < platform.x + platform.width &&
+                    player.y + player.radius > platform.y &&
+                    player.y + player.radius < platform.y + platform.height + 10 &&
+                    player.vy >= 0) {
+                    
+                    // Check if color matches
+                    if (player.color === platform.color) {
+                        player.y = platform.y - player.radius;
+                        player.vy = 0;
+                        player.jump();
+                        score++;
+                        scoreEl.textContent = score;
+                        
+                        // Level up every 10 points
+                        if (score % 10 === 0) {
+                            level++;
+                            levelEl.textContent = `Level ${level}`;
+                        }
+                        
+                        generateNewPlatform();
+                        break;
+                    } else {
+                        // Wrong color - bounce off
+                        player.vy = -5;
+                    }
+                }
+            }
+        }
+        
+        function generateNewPlatform() {
+            const highestPlatform = platforms.reduce((min, p) => p.y < min.y ? p : min, platforms[0]);
+            
+            if (highestPlatform.y > -100) {
+                const w = Math.max(60, 100 - level * 3);
+                const x = Math.random() * (width - w);
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                platforms.push(new Platform(x, highestPlatform.y - 90 - Math.random() * 30, w, color));
+            }
+        }
+        
+        function updateCamera() {
+            const targetCameraY = player.y - height / 2;
+            if (targetCameraY > cameraY) {
+                cameraY = targetCameraY;
+            }
+        }
+        
+        function update() {
+            if (!gameRunning) return;
+            
+            player.update();
+            platforms.forEach(p => p.update());
+            checkCollision();
+            updateCamera();
+            
+            // Game over if falls too far
+            if (player.y - cameraY > height + 50) {
+                gameOver();
+            }
+        }
+        
+        function draw() {
+            // Clear with gradient
+            const gradient = ctx.createLinearGradient(0, 0, 0, height);
+            gradient.addColorStop(0, '#1a1a2e');
+            gradient.addColorStop(1, '#16213e');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, width, height);
+            
+            // Draw platforms
+            platforms.forEach(p => p.draw());
+            
+            // Draw player
+            player.draw();
+        }
+        
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function startGame() {
+            score = 0;
+            level = 1;
+            cameraY = 0;
+            scoreEl.textContent = '0';
+            levelEl.textContent = 'Level 1';
+            startScreen.style.display = 'none';
+            gameOverScreen.style.display = 'none';
+            
+            player = new Player();
+            generatePlatforms();
+            gameRunning = true;
+        }
+        
+        function gameOver() {
+            gameRunning = false;
+            
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('colorJumpHighScore', highScore);
+            }
+            
+            finalScoreEl.textContent = score;
+            highScoreEl.textContent = `Best: ${highScore}`;
+            gameOverScreen.style.display = 'flex';
+        }
+        
+        // Controls
+        canvas.addEventListener('click', () => {
+            if (gameRunning) player.jump();
+        });
+        
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (gameRunning) player.jump();
+        });
+        
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameRunning) {
+                player.jump();
+            }
+        });
+        
+        // Initialize
+        gameLoop();
+    </script>
+</body>
+</html>
